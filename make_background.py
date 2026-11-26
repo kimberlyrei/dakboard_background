@@ -58,9 +58,7 @@ TEMPLATE = """<!DOCTYPE html>
   :root{--accent:#f5c542;--radius:14px;--panel-border:1px solid rgba(255,255,255,.12);
         --shadow:0 6px 24px rgba(0,0,0,.6)}
   html,body{margin:0;height:100%;background:#000;overflow:hidden;font-family:system-ui,sans-serif}
-  #wrap{display:flex;gap:24px;padding:24px;box-sizing:border-box;height:100vh;width:100vw;background:#000;
-        transition:filter 2s}
-  #wrap.night{filter:brightness(.55)}
+  #wrap{display:flex;gap:24px;padding:24px;box-sizing:border-box;height:100vh;width:100vw;background:#000}
   #left{flex:@@left@@;min-width:0;display:flex;flex-direction:column;gap:24px}
   .panel{border-radius:var(--radius);border:var(--panel-border);box-shadow:var(--shadow);overflow:hidden}
   #photos{position:relative;flex:1;min-height:0;background:#000}
@@ -128,8 +126,6 @@ function tick(){
   const d = new Date();
   document.getElementById("time").textContent = d.toLocaleTimeString([], {hour:"numeric", minute:"2-digit"});
   document.getElementById("date").textContent = d.toLocaleDateString([], {weekday:"long", month:"long", day:"numeric"});
-  const h = d.getHours();
-  document.getElementById("wrap").classList.toggle("night", h >= 22 || h < 6);
 }
 tick(); setInterval(tick, 10000);
 
