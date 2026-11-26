@@ -63,19 +63,24 @@ def meal_plan(url, days_ahead=30):
     return plan
 
 
-def calendar_url(srcs, tz, mode):
-    """Build one embed URL showing every calendar; srcs may be IDs/emails or full embed URLs."""
+def calendar_url(srcs, tz, mode, colors=None):
+    """Build one embed URL showing every calendar; srcs may be IDs/emails or full embed URLs.
+    colors maps calendar ID -> hex color (e.g. {"a@gmail.com": "#7CFC00"})."""
+    colors = colors or {}
     ids = []
     for s in srcs:
         if s.startswith("http"):
             ids += urllib.parse.parse_qs(urllib.parse.urlparse(s).query).get("src", [])
         else:
             ids.append(s)
-    q = urllib.parse.urlencode(
-        [("src", i) for i in dict.fromkeys(ids)] +
-        [("ctz", tz), ("mode", mode), ("showTitle", 0), ("showNav", 1), ("showPrint", 0),
-         ("showTabs", 0), ("showCalendars", 0), ("showTz", 0), ("bgcolor", "#ffffff")])
-    return f"https://calendar.google.com/calendar/embed?{q}"
+    params = []
+    for i in dict.fromkeys(ids):
+        params.append(("src", i))
+        if i in colors:
+            params.append(("color", colors[i]))  # applies to the src just before it
+    params += [("ctz", tz), ("mode", mode), ("showTitle", 0), ("showNav", 1), ("showPrint", 0),
+               ("showTabs", 0), ("showCalendars", 0), ("showTz", 0), ("bgcolor", "#ffffff")]
+    return f"https://calendar.google.com/calendar/embed?{urllib.parse.urlencode(params)}"
 
 
 TEMPLATE = """<!DOCTYPE html>
@@ -276,6 +281,8 @@ def main():
     ap.add_argument("--photos-dir")
     ap.add_argument("--calendar-src", required=True, action="append",
                     help="repeat to show several calendars together")
+    ap.add_argument("--calendar-color", action="append", default=[], metavar="ID=#HEX",
+                    help="event color for one calendar, e.g. alienmatters@gmail.com=#7CFC00")
     ap.add_argument("--tz", default="America/New_York")
     ap.add_argument("--mode", default="MONTH", choices=["WEEK", "MONTH", "AGENDA"])
     ap.add_argument("--interval", type=int, default=30, help="seconds per photo")
@@ -301,7 +308,7 @@ def main():
         "meals": json.dumps(meal_plan(a.meal_plan_url) if a.meal_plan_url else None).replace("</", "<\\/"),
         "weather_loc": json.dumps(a.weather_location and a.weather_location.split(",")[0].strip()), "units": a.units,
         "left": left, "right": right, "size": a.size, "interval": a.interval,
-        "cal": html.escape(calendar_url(a.calendar_src, a.tz, a.mode), quote=True),
+        "cal": html.escape(calendar_url(a.calendar_src, a.tz, a.mode, dict(c.rsplit("=", 1) for c in a.calendar_color)), quote=True),
         "photos": json.dumps(photos).replace("</", "<\\/"),
     }
     out = TEMPLATE
