@@ -18,6 +18,7 @@ Example:
 """
 import argparse
 import html
+import itertools
 import json
 import re
 import sys
@@ -64,9 +65,30 @@ def meal_plan(url, days_ahead=30):
     return plan
 
 
+# The calendar iframe is dark-themed with a CSS invert+hue-rotate filter, which also
+# changes event colors. These helpers pick the color to send to Google so that the
+# color *displayed* after the filter is the one you asked for.
+_HUE180 = [[-0.574, 1.43, 0.144], [0.426, 0.43, 0.144], [0.426, 1.43, -0.856]]
+
+
+def _filtered(c):
+    c = [1 - x / 255 for x in c]
+    return [max(0, min(1, sum(_HUE180[i][j] * c[j] for j in range(3)))) * 255 for i in range(3)]
+
+
+def precompensate(hexcolor):
+    t = [int(hexcolor.lstrip("#")[k:k + 2], 16) for k in (0, 2, 4)]
+    best = min(itertools.product(range(0, 256, 3), repeat=3),
+               key=lambda c: sum((a - b) ** 2 for a, b in zip(_filtered(c), t)))
+    return "#%02x%02x%02x" % best
+
+
+DEFAULT_COLORS = ["#B388FF", "#8CE628", "#4FC3F7", "#FF8AD8", "#FFB74D"]  # purple, lime, blue, ...
+
+
 def calendar_url(srcs, tz, mode, colors=None):
     """Build one embed URL showing every calendar; srcs may be IDs/emails or full embed URLs.
-    colors maps calendar ID -> hex color (e.g. {"a@gmail.com": "#7CFC00"})."""
+    colors maps calendar ID -> displayed hex color; unlisted calendars get a default palette color."""
     colors = colors or {}
     ids = []
     for s in srcs:
@@ -74,11 +96,11 @@ def calendar_url(srcs, tz, mode, colors=None):
             ids += urllib.parse.parse_qs(urllib.parse.urlparse(s).query).get("src", [])
         else:
             ids.append(s)
-    params = []
-    for i in dict.fromkeys(ids):
-        params.append(("src", i))
-        if i in colors:
-            params.append(("color", colors[i]))  # applies to the src just before it
+    ids = list(dict.fromkeys(ids))
+    # Google matches the color params to the src params by position, so list all srcs, then all colors.
+    params = [("src", i) for i in ids]
+    params += [("color", precompensate(colors.get(i) or DEFAULT_COLORS[n % len(DEFAULT_COLORS)]))
+               for n, i in enumerate(ids)]
     params += [("ctz", tz), ("mode", mode), ("showTitle", 0), ("showNav", 1), ("showPrint", 0),
                ("showTabs", 0), ("showCalendars", 0), ("showTz", 0), ("bgcolor", "#ffffff")]
     return f"https://calendar.google.com/calendar/embed?{urllib.parse.urlencode(params)}"
@@ -118,7 +140,7 @@ TEMPLATE = """<!DOCTYPE html>
                font-family:Georgia,serif}
   #right{flex:@@right@@;min-width:0;display:flex;flex-direction:column;gap:24px}
   #calBox{flex:1;min-height:0;background:#fff;border-color:rgba(120,170,255,.6);box-shadow:var(--shadow),0 0 18px rgba(120,170,255,.25)}
-  #cal{display:block;width:100%;height:100%;border:0;background:#fff;filter:invert(1) hue-rotate(180deg) brightness(.92) contrast(.95)}
+  #cal{display:block;width:100%;height:100%;border:0;background:#fff;filter:invert(1) hue-rotate(180deg)}
   #photos{border-color:rgba(170,140,255,.6);box-shadow:var(--shadow),0 0 18px rgba(170,140,255,.25)}
   #tint{position:absolute;inset:0;pointer-events:none;background:linear-gradient(160deg,rgba(80,60,180,.16),rgba(40,120,160,.12))}
   #joke{border-color:rgba(158,240,208,.35)}
@@ -308,7 +330,6 @@ def main():
     cal_srcs, cal_colors = list(a.calendar_src), dict(c.rsplit("=", 1) for c in a.calendar_color)
     if not a.no_holidays:
         cal_srcs.append(HOLIDAYS_ID)
-        cal_colors.setdefault(HOLIDAYS_ID, "#B388FF")
 
     left, right = a.split.split(":")
     values = {
