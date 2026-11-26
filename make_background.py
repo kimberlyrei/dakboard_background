@@ -83,7 +83,7 @@ def precompensate(hexcolor):
     return "#%02x%02x%02x" % best
 
 
-DEFAULT_COLORS = ["#B388FF", "#8CE628", "#4FC3F7", "#FF8AD8", "#FFB74D"]  # purple, lime, blue, ...
+DEFAULT_COLORS = ["#7C3AED", "#8CE628", "#4FC3F7", "#FF8AD8", "#FFB74D"]  # purple, lime, blue, ...
 
 
 def stock_quotes(symbols):
