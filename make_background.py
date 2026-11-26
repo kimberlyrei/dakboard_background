@@ -56,12 +56,12 @@ TEMPLATE = """<!DOCTYPE html>
 <html><head><meta charset="utf-8"><title>Dashboard</title>
 <style>
   html,body{margin:0;height:100%;background:#000;overflow:hidden}
-  #wrap{display:flex;height:100vh;width:100vw}
-  #photos{position:relative;flex:@@left@@;background:#000;overflow:hidden}
+  #wrap{display:flex;gap:24px;padding:24px;box-sizing:border-box;height:100vh;width:100vw;background:#000}
+  #photos{position:relative;flex:@@left@@;min-width:0;background:#000;overflow:hidden;border-radius:12px}
   #photos img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;
               opacity:0;transition:opacity 1.5s ease-in-out}
   #photos img.show{opacity:1}
-  #cal{flex:@@right@@;border:0;background:#fff}
+  #cal{flex:@@right@@;min-width:0;border:0;border-radius:12px;background:#fff}
 </style></head>
 <body><div id="wrap">
   <div id="photos"><img id="a"><img id="b"></div>
@@ -95,7 +95,7 @@ def main():
     ap.add_argument("--tz", default="America/New_York")
     ap.add_argument("--mode", default="MONTH", choices=["WEEK", "MONTH", "AGENDA"])
     ap.add_argument("--interval", type=int, default=30, help="seconds per photo")
-    ap.add_argument("--split", default="60:40", help="left:right width ratio")
+    ap.add_argument("--split", default="50:50", help="left:right width ratio")
     ap.add_argument("--size", default="=w1920-h1080", help="Google image size suffix")
     ap.add_argument("-o", "--output", default="background.html")
     a = ap.parse_args()
