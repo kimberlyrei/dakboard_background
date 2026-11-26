@@ -64,8 +64,8 @@ TEMPLATE = """<!DOCTYPE html>
   #photos img.show{opacity:1}
   #joke{height:12.5vh;box-sizing:border-box;padding:1.2vh 2vw;border-radius:12px;background:#1b1b1b;color:#fff;
         font-family:system-ui,sans-serif;display:flex;flex-direction:column;justify-content:center;overflow:hidden}
-  #joke h2{margin:0 0 .6vh;font-size:2.2vh;letter-spacing:.12em;text-transform:uppercase;color:#f5c542}
-  #joke p{margin:0;font-size:2.8vh;line-height:1.25}
+  #joke h2{margin:0 0 .6vh;font-size:1.8vh;letter-spacing:.12em;text-transform:uppercase;color:#f5c542}
+  #joke p{margin:0;font-size:2.2vh;line-height:1.25}
   #cal{flex:@@right@@;min-width:0;border:0;border-radius:12px;background:#fff}
 </style></head>
 <body><div id="wrap">
