@@ -77,7 +77,7 @@ def calendar_url(src, tz, mode):
 TEMPLATE = """<!DOCTYPE html>
 <html><head><meta charset="utf-8"><title>Dashboard</title>
 <style>
-  :root{--accent:#f5c542;--radius:14px;--panel-border:1px solid rgba(255,255,255,.12);
+  :root{--accent:#b7a6ff;--radius:14px;--panel-border:1px solid rgba(255,255,255,.12);
         --shadow:0 6px 24px rgba(0,0,0,.6)}
   html,body{margin:0;height:100%;background:#000;overflow:hidden;font-family:system-ui,sans-serif}
   #wrap{display:flex;gap:24px;padding:24px;box-sizing:border-box;height:100vh;width:100vw;background:#000}
@@ -99,25 +99,25 @@ TEMPLATE = """<!DOCTYPE html>
   #date{font-size:2.4vh;margin-top:.6vh;opacity:.9}
   #weather{text-align:right;font-size:2.4vh}
   #weather .t{font-size:5vh;font-weight:300;line-height:1}
-  #joke{height:12.5vh;box-sizing:border-box;padding:1.2vh 2vw;background:#161616;color:#fff;
+  #joke{height:12.5vh;box-sizing:border-box;padding:1.2vh 2vw;background:linear-gradient(135deg,#2a1a5e,#4b2e8f 55%,#31407f);color:#eef0ff;
         display:flex;flex-direction:column;justify-content:center;position:relative}
-  #joke h2{margin:0 0 .6vh;font-size:1.8vh;letter-spacing:.12em;text-transform:uppercase;color:var(--accent)}
+  #joke h2{margin:0 0 .6vh;font-size:1.8vh;letter-spacing:.12em;text-transform:uppercase;color:#9ef0d0}
   #joke p{margin:0;font-size:2.2vh;line-height:1.25;font-style:italic;transition:opacity .8s}
   #joke p.out{opacity:0}
-  #joke::after{content:"\\201D";position:absolute;right:1.5vw;top:-1vh;font-size:12vh;color:var(--accent);opacity:.18;
+  #joke::after{content:"\\201D";position:absolute;right:1.5vw;top:-1vh;font-size:12vh;color:#c9bbff;opacity:.25;
                font-family:Georgia,serif}
   #right{flex:@@right@@;min-width:0;display:flex;flex-direction:column;gap:24px}
   #cal{flex:1;min-height:0;box-shadow:none;background:#fff;filter:invert(1) hue-rotate(180deg) brightness(.92) contrast(.95)}
-  #meals{height:26vh;box-sizing:border-box;padding:1.4vh 1.5vw;background:#161616;color:#fff;display:flex;flex-direction:column}
+  #meals{height:26vh;box-sizing:border-box;padding:1.4vh 1.5vw;background:linear-gradient(160deg,#0f2b5b,#0f4a6b 55%,#13594f);color:#eafaf6;display:flex;flex-direction:column}
   #meals[hidden]{display:none}
-  #meals h2{margin:0 0 1vh;font-size:1.8vh;letter-spacing:.12em;text-transform:uppercase;color:var(--accent)}
+  #meals h2{margin:0 0 1vh;font-size:1.8vh;letter-spacing:.12em;text-transform:uppercase;color:#8fe3c3}
   #mealView{flex:1;min-height:0;overflow:hidden;position:relative;
             -webkit-mask-image:linear-gradient(transparent,#000 8%,#000 92%,transparent);
             mask-image:linear-gradient(transparent,#000 8%,#000 92%,transparent)}
   #mealList{will-change:transform}
-  .day{padding:.9vh 0;border-bottom:1px solid rgba(255,255,255,.1)}
-  .day .dn{font-size:2vh;font-weight:600;color:var(--accent)}
-  .day.today .dn::after{content:" · Today";color:#fff;font-weight:400}
+  .day{padding:.9vh 0;border-bottom:1px solid rgba(180,220,255,.18)}
+  .day .dn{font-size:2vh;font-weight:600;color:#9cc3ff}
+  .day.today .dn::after{content:" · Today";color:#d4c8ff;font-weight:400}
   .day .m{font-size:2.3vh;line-height:1.3}
   .day .none{font-size:2.1vh;opacity:.45;font-style:italic}
 </style></head>
