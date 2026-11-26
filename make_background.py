@@ -41,6 +41,28 @@ def local_photos(folder):
             if p.suffix.lower() in IMG_EXT]
 
 
+def meal_plan(url, days_ahead=30):
+    """Fetch a Plan to Eat style iCal feed -> {YYYY-MM-DD: [meal, ...]} for upcoming days."""
+    import datetime as dt
+    url = re.sub(r"^webcal://", "https://", url)
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        text = r.read().decode("utf-8", "replace")
+    text = re.sub(r"\r?\n[ \t]", "", text)  # unfold wrapped lines
+    today = dt.date.today()
+    plan = {}
+    for ev in text.split("BEGIN:VEVENT")[1:]:
+        start = re.search(r"^DTSTART[^:\n]*:(\d{8})", ev, re.M)
+        summ = re.search(r"^SUMMARY[^:\n]*:(.*)$", ev, re.M)
+        if not (start and summ):
+            continue
+        d = dt.datetime.strptime(start.group(1), "%Y%m%d").date()
+        if today <= d <= today + dt.timedelta(days=days_ahead):
+            name = summ.group(1).strip().replace("\\,", ",").replace("\\;", ";")
+            plan.setdefault(d.isoformat(), []).append(name)
+    return plan
+
+
 def calendar_url(src, tz, mode):
     if src.startswith("http"):
         return src
@@ -84,7 +106,20 @@ TEMPLATE = """<!DOCTYPE html>
   #joke p.out{opacity:0}
   #joke::after{content:"\\201D";position:absolute;right:1.5vw;top:-1vh;font-size:12vh;color:var(--accent);opacity:.18;
                font-family:Georgia,serif}
-  #cal{flex:@@right@@;min-width:0;box-shadow:none;background:#fff;filter:invert(1) hue-rotate(180deg) brightness(.92) contrast(.95)}
+  #right{flex:@@right@@;min-width:0;display:flex;flex-direction:column;gap:24px}
+  #cal{flex:1;min-height:0;box-shadow:none;background:#fff;filter:invert(1) hue-rotate(180deg) brightness(.92) contrast(.95)}
+  #meals{height:26vh;box-sizing:border-box;padding:1.4vh 1.5vw;background:#161616;color:#fff;display:flex;flex-direction:column}
+  #meals[hidden]{display:none}
+  #meals h2{margin:0 0 1vh;font-size:1.8vh;letter-spacing:.12em;text-transform:uppercase;color:var(--accent)}
+  #mealView{flex:1;min-height:0;overflow:hidden;position:relative;
+            -webkit-mask-image:linear-gradient(transparent,#000 8%,#000 92%,transparent);
+            mask-image:linear-gradient(transparent,#000 8%,#000 92%,transparent)}
+  #mealList{will-change:transform}
+  .day{padding:.9vh 0;border-bottom:1px solid rgba(255,255,255,.1)}
+  .day .dn{font-size:2vh;font-weight:600;color:var(--accent)}
+  .day.today .dn::after{content:" · Today";color:#fff;font-weight:400}
+  .day .m{font-size:2.3vh;line-height:1.3}
+  .day .none{font-size:2.1vh;opacity:.45;font-style:italic}
 </style></head>
 <body><div id="wrap">
   <div id="left">
@@ -99,7 +134,11 @@ TEMPLATE = """<!DOCTYPE html>
     </div>
     <div id="joke" class="panel"><h2>Dad Joke of the Moment</h2><p id="jokeText"></p></div>
   </div>
-  <iframe id="cal" class="panel" src="@@cal@@"></iframe>
+  <div id="right">
+    <iframe id="cal" class="panel" src="@@cal@@"></iframe>
+    <div id="meals" class="panel" hidden><h2>Meal Plan · Next 7 Days</h2>
+      <div id="mealView"><div id="mealList"></div></div></div>
+  </div>
 </div>
 <script>
 const PHOTOS = @@photos@@, SIZE = "@@size@@", INTERVAL = @@interval@@ * 1000;
@@ -121,6 +160,38 @@ function next(){
   bg.src = src; fg.src = src;
 }
 next(); setInterval(next, INTERVAL);
+
+const MEALS = @@meals@@;
+function ymd(d){return d.getFullYear() + "-" + String(d.getMonth()+1).padStart(2,"0") + "-" + String(d.getDate()).padStart(2,"0")}
+function renderMeals(){
+  if(!MEALS) return;
+  const list = document.getElementById("mealList"); list.innerHTML = "";
+  for(let i=0;i<7;i++){
+    const d = new Date(); d.setDate(d.getDate()+i);
+    const day = document.createElement("div"); day.className = "day" + (i===0 ? " today" : "");
+    const n = document.createElement("div"); n.className = "dn";
+    n.textContent = d.toLocaleDateString([], {weekday:"long", month:"short", day:"numeric"});
+    day.appendChild(n);
+    const items = MEALS[ymd(d)] || [];
+    if(!items.length){const e = document.createElement("div"); e.className = "none"; e.textContent = "Nothing planned"; day.appendChild(e)}
+    items.forEach(t => {const m = document.createElement("div"); m.className = "m"; m.textContent = t; day.appendChild(m)});
+    list.appendChild(day);
+  }
+  document.getElementById("meals").hidden = false;
+}
+// Slowly scroll the list; pause at the top and bottom.
+let mealPos = 0, mealDir = 1, mealPause = 0;
+function scrollMeals(){
+  const view = document.getElementById("mealView"), list = document.getElementById("mealList");
+  const max = Math.max(0, list.scrollHeight - view.clientHeight);
+  if(mealPause > 0){mealPause--; return}
+  mealPos += mealDir * 0.4;
+  if(mealPos >= max){mealPos = max; mealDir = -1; mealPause = 150}
+  else if(mealPos <= 0){mealPos = 0; mealDir = 1; mealPause = 150}
+  list.style.transform = "translateY(" + (-mealPos) + "px)";
+}
+renderMeals(); setInterval(scrollMeals, 33);
+setInterval(renderMeals, 3600*1000);
 
 function tick(){
   const d = new Date();
@@ -202,6 +273,7 @@ def main():
     ap.add_argument("--weather-location", default="Odenton, MD",
                     help='City for the weather readout (only the part before a comma is searched); "" hides it')
     ap.add_argument("--units", default="fahrenheit", choices=["fahrenheit", "celsius"])
+    ap.add_argument("--meal-plan-url", help="iCal/webcal feed of your meal plan (Plan to Eat etc.)")
     ap.add_argument("-o", "--output", default="background.html")
     a = ap.parse_args()
 
@@ -215,6 +287,7 @@ def main():
 
     left, right = a.split.split(":")
     values = {
+        "meals": json.dumps(meal_plan(a.meal_plan_url) if a.meal_plan_url else None).replace("</", "<\\/"),
         "weather_loc": json.dumps(a.weather_location and a.weather_location.split(",")[0].strip()), "units": a.units,
         "left": left, "right": right, "size": a.size, "interval": a.interval,
         "cal": html.escape(calendar_url(a.calendar_src, a.tz, a.mode), quote=True),
