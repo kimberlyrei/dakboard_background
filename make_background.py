@@ -77,7 +77,7 @@ def calendar_url(src, tz, mode):
 TEMPLATE = """<!DOCTYPE html>
 <html><head><meta charset="utf-8"><title>Dashboard</title>
 <style>
-  :root{--accent:#b7a6ff;--radius:14px;--panel-border:1px solid rgba(255,255,255,.12);
+  :root{--accent:#b7a6ff;--radius:14px;--panel-border:2px solid rgba(255,255,255,.12);
         --shadow:0 6px 24px rgba(0,0,0,.6)}
   html,body{margin:0;height:100%;background:#000;overflow:hidden;font-family:system-ui,sans-serif}
   #wrap{display:flex;gap:24px;padding:24px;box-sizing:border-box;height:100vh;width:100vw;background:#000}
@@ -107,7 +107,12 @@ TEMPLATE = """<!DOCTYPE html>
   #joke::after{content:"\\201D";position:absolute;right:1.5vw;top:-1vh;font-size:12vh;color:#c9bbff;opacity:.25;
                font-family:Georgia,serif}
   #right{flex:@@right@@;min-width:0;display:flex;flex-direction:column;gap:24px}
-  #cal{flex:1;min-height:0;box-shadow:none;background:#fff;filter:invert(1) hue-rotate(180deg) brightness(.92) contrast(.95)}
+  #calBox{flex:1;min-height:0;background:#fff;border-color:rgba(120,170,255,.6);box-shadow:var(--shadow),0 0 18px rgba(120,170,255,.25)}
+  #cal{display:block;width:100%;height:100%;border:0;background:#fff;filter:invert(1) hue-rotate(180deg) brightness(.92) contrast(.95)}
+  #photos{border-color:rgba(170,140,255,.6);box-shadow:var(--shadow),0 0 18px rgba(170,140,255,.25)}
+  #tint{position:absolute;inset:0;pointer-events:none;background:linear-gradient(160deg,rgba(80,60,180,.16),rgba(40,120,160,.12))}
+  #joke{border-color:rgba(158,240,208,.35)}
+  #meals{border-color:rgba(143,227,195,.35)}
   #meals{height:26vh;box-sizing:border-box;padding:1.4vh 1.5vw;background:linear-gradient(160deg,#0f2b5b,#0f4a6b 55%,#13594f);color:#eafaf6;display:flex;flex-direction:column}
   #meals[hidden]{display:none}
   #meals h2{margin:0 0 1vh;font-size:1.8vh;letter-spacing:.12em;text-transform:uppercase;color:#8fe3c3}
@@ -126,6 +131,7 @@ TEMPLATE = """<!DOCTYPE html>
     <div id="photos" class="panel">
       <div class="slide" id="s0"><img class="bg"><img class="fg"></div>
       <div class="slide" id="s1"><img class="bg"><img class="fg"></div>
+      <div id="tint"></div>
       <div id="shade"></div>
       <div id="info">
         <div><div id="time"></div><div id="date"></div></div>
@@ -135,7 +141,7 @@ TEMPLATE = """<!DOCTYPE html>
     <div id="joke" class="panel"><h2>Dad Joke of the Moment</h2><p id="jokeText"></p></div>
   </div>
   <div id="right">
-    <iframe id="cal" class="panel" src="@@cal@@"></iframe>
+    <div id="calBox" class="panel"><iframe id="cal" src="@@cal@@"></iframe></div>
     <div id="meals" class="panel" hidden><h2>Meal Plan · Next 7 Days</h2>
       <div id="mealView"><div id="mealList"></div></div></div>
   </div>
