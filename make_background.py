@@ -266,8 +266,8 @@ function renderMeals(){
   }
   document.getElementById("meals").hidden = false;
 }
-// Slowly scroll the list; pause at the top and bottom.
-let mealPos = 0, mealDir = 1, mealPause = 0;
+// Slowly scroll the list from the bottom up to the top; pause at each end.
+let mealPos = 1e9, mealDir = -1, mealPause = 0;
 function scrollMeals(){
   const view = document.getElementById("mealView"), list = document.getElementById("mealList");
   const max = Math.max(0, list.scrollHeight - view.clientHeight);
