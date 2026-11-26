@@ -57,14 +57,22 @@ TEMPLATE = """<!DOCTYPE html>
 <style>
   html,body{margin:0;height:100%;background:#000;overflow:hidden}
   #wrap{display:flex;gap:24px;padding:24px;box-sizing:border-box;height:100vh;width:100vw;background:#000}
-  #photos{position:relative;flex:@@left@@;min-width:0;background:#000;overflow:hidden;border-radius:12px}
+  #left{flex:@@left@@;min-width:0;display:flex;flex-direction:column;gap:24px}
+  #photos{position:relative;flex:1;min-height:0;background:#000;overflow:hidden;border-radius:12px}
   #photos img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;
               opacity:0;transition:opacity 1.5s ease-in-out}
   #photos img.show{opacity:1}
+  #joke{height:12.5vh;box-sizing:border-box;padding:1.2vh 2vw;border-radius:12px;background:#1b1b1b;color:#fff;
+        font-family:system-ui,sans-serif;display:flex;flex-direction:column;justify-content:center;overflow:hidden}
+  #joke h2{margin:0 0 .6vh;font-size:2.2vh;letter-spacing:.12em;text-transform:uppercase;color:#f5c542}
+  #joke p{margin:0;font-size:2.8vh;line-height:1.25}
   #cal{flex:@@right@@;min-width:0;border:0;border-radius:12px;background:#fff}
 </style></head>
 <body><div id="wrap">
-  <div id="photos"><img id="a"><img id="b"></div>
+  <div id="left">
+    <div id="photos"><img id="a"><img id="b"></div>
+    <div id="joke"><h2>Dad Joke of the Moment</h2><p id="jokeText"></p></div>
+  </div>
   <iframe id="cal" src="@@cal@@"></iframe>
 </div>
 <script>
@@ -81,6 +89,37 @@ function next(){
   incoming.src = url(order[idx++]);
 }
 next(); setInterval(next, INTERVAL);
+
+const JOKE_MS = 4*3600*1000;
+const FALLBACK = [
+  "I'm reading a book about anti-gravity. It's impossible to put down.",
+  "Why don't eggs tell jokes? They'd crack each other up.",
+  "I only know 25 letters of the alphabet. I don't know y.",
+  "What do you call a fake noodle? An impasta.",
+  "Why did the scarecrow win an award? He was outstanding in his field.",
+  "I used to hate facial hair, but then it grew on me.",
+  "Did you hear about the restaurant on the moon? Great food, no atmosphere.",
+  "Why can't you trust stairs? They're always up to something."
+];
+async function newJoke(){
+  let text;
+  try {
+    const r = await fetch("https://icanhazdadjoke.com/", {headers:{Accept:"application/json"}});
+    text = (await r.json()).joke;
+  } catch(e) {
+    text = FALLBACK[Math.random()*FALLBACK.length|0];
+  }
+  localStorage.setItem("joke", JSON.stringify({text, t: Date.now()}));
+  return text;
+}
+async function showJoke(){
+  const saved = JSON.parse(localStorage.getItem("joke") || "null");
+  const fresh = saved && Date.now() - saved.t < JOKE_MS;
+  document.getElementById("jokeText").textContent = fresh ? saved.text : await newJoke();
+}
+showJoke(); setInterval(async () => {
+  document.getElementById("jokeText").textContent = await newJoke();
+}, JOKE_MS);
 // Reload hourly to pick up calendar changes and recover from errors.
 setTimeout(() => location.reload(), 3600*1000);
 </script></body></html>
