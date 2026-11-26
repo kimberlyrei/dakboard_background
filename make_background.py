@@ -86,6 +86,26 @@ def precompensate(hexcolor):
 DEFAULT_COLORS = ["#B388FF", "#8CE628", "#4FC3F7", "#FF8AD8", "#FFB74D"]  # purple, lime, blue, ...
 
 
+def stock_quotes(symbols):
+    """Fetch current prices from Yahoo Finance (no API key). Done here because the
+    API blocks direct requests from a browser page."""
+    import datetime as dt
+    quotes = []
+    for sym in symbols:
+        url = f"https://query1.finance.yahoo.com/v8/finance/chart/{urllib.parse.quote(sym)}?interval=1d&range=1d"
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+            with urllib.request.urlopen(req, timeout=20) as r:
+                meta = json.load(r)["chart"]["result"][0]["meta"]
+            price = float(meta["regularMarketPrice"])
+            prev = float(meta.get("chartPreviousClose") or meta.get("previousClose") or price)
+            quotes.append({"symbol": sym.upper(), "price": price, "change": price - prev,
+                           "pct": (price - prev) / prev * 100 if prev else 0})
+        except Exception as e:
+            print(f"warning: could not fetch {sym}: {e}", file=sys.stderr)
+    return {"quotes": quotes, "asof": dt.datetime.now().strftime("%-I:%M %p")}
+
+
 def calendar_url(srcs, tz, mode, colors=None):
     """Build one embed URL showing every calendar; srcs may be IDs/emails or full embed URLs.
     colors maps calendar ID -> displayed hex color; unlisted calendars get a default palette color."""
@@ -109,8 +129,8 @@ def calendar_url(srcs, tz, mode, colors=None):
 TEMPLATE = """<!DOCTYPE html>
 <html><head><meta charset="utf-8"><title>Dashboard</title>
 <style>
-  :root{--accent:#b7a6ff;--radius:14px;--panel-border:2px solid rgba(255,255,255,.12);
-        --shadow:0 6px 24px rgba(0,0,0,.6)}
+  :root{--accent:#a99be0;--radius:16px;--panel-border:1px solid rgba(255,255,255,.08);
+        --shadow:0 8px 28px rgba(0,0,0,.55)}
   html,body{margin:0;height:100%;background:#000;overflow:hidden;font-family:system-ui,sans-serif}
   #wrap{display:flex;gap:24px;padding:24px;box-sizing:border-box;height:100vh;width:100vw;background:#000}
   #left{flex:@@left@@;min-width:0;display:flex;flex-direction:column;gap:24px}
@@ -131,30 +151,39 @@ TEMPLATE = """<!DOCTYPE html>
   #date{font-size:2.4vh;margin-top:.6vh;opacity:.9}
   #weather{text-align:right;font-size:2.4vh}
   #weather .t{font-size:5vh;font-weight:300;line-height:1}
-  #joke{height:12.5vh;box-sizing:border-box;padding:1.2vh 2vw;background:linear-gradient(135deg,#2a1a5e,#4b2e8f 55%,#31407f);color:#eef0ff;
+  #joke{height:12.5vh;box-sizing:border-box;padding:1.2vh 2vw;background:linear-gradient(135deg,#1c1830,#272244 55%,#212a44);color:#d9dcec;
         display:flex;flex-direction:column;justify-content:center;position:relative}
-  #joke h2{margin:0 0 .6vh;font-size:1.8vh;letter-spacing:.12em;text-transform:uppercase;color:#9ef0d0}
+  #joke h2{margin:0 0 .6vh;font-size:1.8vh;letter-spacing:.12em;text-transform:uppercase;color:#8fc4b0}
   #joke p{margin:0;font-size:2.2vh;line-height:1.25;font-style:italic;transition:opacity .8s}
   #joke p.out{opacity:0}
-  #joke::after{content:"\\201D";position:absolute;right:1.5vw;top:-1vh;font-size:12vh;color:#c9bbff;opacity:.25;
+  #joke::after{content:"\\201D";position:absolute;right:1.5vw;top:-1vh;font-size:12vh;color:#a99be0;opacity:.14;
                font-family:Georgia,serif}
   #right{flex:@@right@@;min-width:0;display:flex;flex-direction:column;gap:24px}
-  #calBox{flex:1;min-height:0;background:#fff;border-color:rgba(120,170,255,.6);box-shadow:var(--shadow),0 0 18px rgba(120,170,255,.25)}
-  #cal{display:block;width:100%;height:100%;border:0;background:#fff;filter:invert(1) hue-rotate(180deg)}
-  #photos{border-color:rgba(170,140,255,.6);box-shadow:var(--shadow),0 0 18px rgba(170,140,255,.25)}
-  #tint{position:absolute;inset:0;pointer-events:none;background:linear-gradient(160deg,rgba(80,60,180,.16),rgba(40,120,160,.12))}
-  #joke{border-color:rgba(158,240,208,.35)}
-  #meals{border-color:rgba(143,227,195,.35)}
-  #meals{height:26vh;box-sizing:border-box;padding:1.4vh 1.5vw;background:linear-gradient(160deg,#0f2b5b,#0f4a6b 55%,#13594f);color:#eafaf6;display:flex;flex-direction:column}
-  #meals[hidden]{display:none}
-  #meals h2{margin:0 0 1vh;font-size:1.8vh;letter-spacing:.12em;text-transform:uppercase;color:#8fe3c3}
+  #calBox{flex:1;min-height:0;background:#000;border-color:rgba(130,160,220,.22)}
+  #cal{display:block;width:calc(100% + 4px);height:calc(100% + 4px);margin:-2px;border:0;background:#fff;filter:invert(1) hue-rotate(180deg)}
+  #photos{border-color:rgba(160,150,220,.22)}
+  #tint{position:absolute;inset:0;pointer-events:none;background:linear-gradient(160deg,rgba(80,70,160,.10),rgba(40,100,130,.08))}
+  #joke,#meals,#stocks{border-color:rgba(255,255,255,.07)}
+  #bottom{display:flex;gap:24px;height:26vh}
+  #bottom:not(:has(> :not([hidden]))){display:none}
+  #meals{flex:2;min-width:0;box-sizing:border-box;padding:1.4vh 1.5vw;background:linear-gradient(160deg,#141d2e,#16293a 55%,#17302f);color:#d6e4e0;display:flex;flex-direction:column}
+  #stocks{container-type:inline-size;flex:1.1;min-width:0;box-sizing:border-box;padding:1.4vh 1.2vw;background:linear-gradient(160deg,#1a1c30,#1b2640 60%,#183038);color:#d9dcec;
+          display:flex;flex-direction:column;justify-content:center;text-align:center}
+  #stocks h2{margin:0 0 1vh;font-size:min(1.8vh,6cqw);letter-spacing:.12em;text-transform:uppercase;color:#9aa8e0}
+  .q .sym{font-size:min(2.2vh,8cqw);letter-spacing:.1em;opacity:.75}
+  .q .px{font-size:min(5.4vh,17cqw);font-weight:300;line-height:1.1}
+  .q .chg{font-size:min(2.2vh,7.5cqw)}
+  .q .up{color:#8cc9a8}.q .down{color:#d49a9a}
+  #stocks .asof{margin-top:.8vh;font-size:1.5vh;opacity:.4}
+  #meals[hidden],#stocks[hidden]{display:none}
+  #meals h2{margin:0 0 1vh;font-size:1.8vh;letter-spacing:.12em;text-transform:uppercase;color:#82b8a6}
   #mealView{flex:1;min-height:0;overflow:hidden;position:relative;
             -webkit-mask-image:linear-gradient(transparent,#000 8%,#000 92%,transparent);
             mask-image:linear-gradient(transparent,#000 8%,#000 92%,transparent)}
   #mealList{will-change:transform}
-  .day{padding:.9vh 0;border-bottom:1px solid rgba(180,220,255,.18)}
-  .day .dn{font-size:2vh;font-weight:600;color:#9cc3ff}
-  .day.today .dn::after{content:" · Today";color:#d4c8ff;font-weight:400}
+  .day{padding:.9vh 0;border-bottom:1px solid rgba(180,200,230,.1)}
+  .day .dn{font-size:2vh;font-weight:600;color:#8fa9d4}
+  .day.today .dn::after{content:" · Today";color:#b9b0dd;font-weight:400}
   .day .m{font-size:2.3vh;line-height:1.3}
   .day .none{font-size:2.1vh;opacity:.45;font-style:italic}
 </style></head>
@@ -174,8 +203,11 @@ TEMPLATE = """<!DOCTYPE html>
   </div>
   <div id="right">
     <div id="calBox" class="panel"><iframe id="cal" src="@@cal@@"></iframe></div>
-    <div id="meals" class="panel" hidden><h2>Meal Plan · Next 7 Days</h2>
-      <div id="mealView"><div id="mealList"></div></div></div>
+    <div id="bottom">
+      <div id="meals" class="panel" hidden><h2>Meal Plan · Next 7 Days</h2>
+        <div id="mealView"><div id="mealList"></div></div></div>
+      <div id="stocks" class="panel" hidden><h2>Markets</h2><div id="quotes"></div><div class="asof" id="asof"></div></div>
+    </div>
   </div>
 </div>
 <script>
@@ -199,6 +231,23 @@ function next(){
 }
 next(); setInterval(next, INTERVAL);
 
+const STOCKS = @@stocks@@;
+function renderStocks(){
+  if(!STOCKS || !STOCKS.quotes.length) return;
+  const box = document.getElementById("quotes"); box.innerHTML = "";
+  STOCKS.quotes.forEach(q => {
+    const d = document.createElement("div"); d.className = "q";
+    const up = q.change >= 0, sign = up ? "▲ +" : "▼ ";
+    d.innerHTML = '<div class="sym"></div><div class="px"></div><div class="chg ' + (up ? "up" : "down") + '"></div>';
+    d.querySelector(".sym").textContent = q.symbol;
+    d.querySelector(".px").textContent = "$" + q.price.toFixed(2);
+    d.querySelector(".chg").textContent = sign + q.change.toFixed(2) + " (" + q.pct.toFixed(2) + "%)";
+    box.appendChild(d);
+  });
+  document.getElementById("asof").textContent = "as of " + STOCKS.asof;
+  document.getElementById("stocks").hidden = false;
+}
+renderStocks();
 const MEALS = @@meals@@;
 function ymd(d){return d.getFullYear() + "-" + String(d.getMonth()+1).padStart(2,"0") + "-" + String(d.getDate()).padStart(2,"0")}
 function renderMeals(){
@@ -293,7 +342,7 @@ async function showJoke(){
 }
 showJoke(); setInterval(async () => setJoke(await newJoke()), JOKE_MS);
 // Reload hourly to pick up calendar changes and recover from errors.
-setTimeout(() => location.reload(), 3600*1000);
+setTimeout(() => location.reload(), 15*60*1000);
 </script></body></html>
 """
 
@@ -306,6 +355,7 @@ def main():
                     help="repeat to show several calendars together")
     ap.add_argument("--calendar-color", action="append", default=[], metavar="ID=#HEX",
                     help="event color for one calendar, e.g. alienmatters@gmail.com=#7CFC00")
+    ap.add_argument("--stocks", default="MSFT", help='comma-separated tickers, e.g. "MSFT,AAPL"; "" hides the box')
     ap.add_argument("--no-holidays", action="store_true", help="hide the US holidays calendar")
     ap.add_argument("--tz", default="America/New_York")
     ap.add_argument("--mode", default="MONTH", choices=["WEEK", "MONTH", "AGENDA"])
@@ -334,6 +384,7 @@ def main():
     left, right = a.split.split(":")
     values = {
         "meals": json.dumps(meal_plan(a.meal_plan_url) if a.meal_plan_url else None).replace("</", "<\\/"),
+        "stocks": json.dumps(stock_quotes([t.strip() for t in a.stocks.split(",") if t.strip()]) if a.stocks.strip() else None),
         "weather_loc": json.dumps(a.weather_location and a.weather_location.split(",")[0].strip()), "units": a.units,
         "left": left, "right": right, "size": a.size, "interval": a.interval,
         "cal": html.escape(calendar_url(cal_srcs, a.tz, a.mode, cal_colors), quote=True),
