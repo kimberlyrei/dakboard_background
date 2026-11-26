@@ -55,40 +55,102 @@ def calendar_url(src, tz, mode):
 TEMPLATE = """<!DOCTYPE html>
 <html><head><meta charset="utf-8"><title>Dashboard</title>
 <style>
-  html,body{margin:0;height:100%;background:#000;overflow:hidden}
-  #wrap{display:flex;gap:24px;padding:24px;box-sizing:border-box;height:100vh;width:100vw;background:#000}
+  :root{--accent:#f5c542;--radius:14px;--panel-border:1px solid rgba(255,255,255,.12);
+        --shadow:0 6px 24px rgba(0,0,0,.6)}
+  html,body{margin:0;height:100%;background:#000;overflow:hidden;font-family:system-ui,sans-serif}
+  #wrap{display:flex;gap:24px;padding:24px;box-sizing:border-box;height:100vh;width:100vw;background:#000;
+        transition:filter 2s}
+  #wrap.night{filter:brightness(.55)}
   #left{flex:@@left@@;min-width:0;display:flex;flex-direction:column;gap:24px}
-  #photos{position:relative;flex:1;min-height:0;background:#000;overflow:hidden;border-radius:12px}
-  #photos img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;
-              opacity:0;transition:opacity 1.5s ease-in-out}
-  #photos img.show{opacity:1}
-  #joke{height:12.5vh;box-sizing:border-box;padding:1.2vh 2vw;border-radius:12px;background:#1b1b1b;color:#fff;
-        font-family:system-ui,sans-serif;display:flex;flex-direction:column;justify-content:center;overflow:hidden}
-  #joke h2{margin:0 0 .6vh;font-size:1.8vh;letter-spacing:.12em;text-transform:uppercase;color:#f5c542}
-  #joke p{margin:0;font-size:2.2vh;line-height:1.25}
-  #cal{flex:@@right@@;min-width:0;border:0;border-radius:12px;background:#fff}
+  .panel{border-radius:var(--radius);border:var(--panel-border);box-shadow:var(--shadow);overflow:hidden}
+  #photos{position:relative;flex:1;min-height:0;background:#000}
+  .slide{position:absolute;inset:0;opacity:0;transition:opacity 1.5s ease-in-out}
+  .slide.show{opacity:1}
+  .slide img{position:absolute;inset:0;width:100%;height:100%}
+  .slide .bg{object-fit:cover;filter:blur(28px) brightness(.8);transform:scale(1.15)}
+  .slide .fg{object-fit:contain}
+  .slide.show .fg{animation:kb @@interval@@s ease-out forwards}
+  @keyframes kb{from{transform:scale(1)}to{transform:scale(1.07)}}
+  #shade{position:absolute;left:0;right:0;bottom:0;height:38%;pointer-events:none;
+         background:linear-gradient(to top,rgba(0,0,0,.75),transparent)}
+  #info{position:absolute;left:2vw;right:2vw;bottom:1.8vh;display:flex;justify-content:space-between;
+        align-items:flex-end;color:#fff;text-shadow:0 2px 8px rgba(0,0,0,.8)}
+  #time{font-size:8vh;font-weight:300;line-height:1;white-space:nowrap}
+  #date{font-size:2.4vh;margin-top:.6vh;opacity:.9}
+  #weather{text-align:right;font-size:2.4vh}
+  #weather .t{font-size:5vh;font-weight:300;line-height:1}
+  #joke{height:12.5vh;box-sizing:border-box;padding:1.2vh 2vw;background:#161616;color:#fff;
+        display:flex;flex-direction:column;justify-content:center;position:relative}
+  #joke h2{margin:0 0 .6vh;font-size:1.8vh;letter-spacing:.12em;text-transform:uppercase;color:var(--accent)}
+  #joke p{margin:0;font-size:2.2vh;line-height:1.25;font-style:italic;transition:opacity .8s}
+  #joke p.out{opacity:0}
+  #joke::after{content:"\\201D";position:absolute;right:1.5vw;top:-1vh;font-size:12vh;color:var(--accent);opacity:.18;
+               font-family:Georgia,serif}
+  #cal{flex:@@right@@;min-width:0;box-shadow:none;background:#fff;filter:invert(1) hue-rotate(180deg) brightness(.92) contrast(.95)}
 </style></head>
 <body><div id="wrap">
   <div id="left">
-    <div id="photos"><img id="a"><img id="b"></div>
-    <div id="joke"><h2>Dad Joke of the Moment</h2><p id="jokeText"></p></div>
+    <div id="photos" class="panel">
+      <div class="slide" id="s0"><img class="bg"><img class="fg"></div>
+      <div class="slide" id="s1"><img class="bg"><img class="fg"></div>
+      <div id="shade"></div>
+      <div id="info">
+        <div><div id="time"></div><div id="date"></div></div>
+        <div id="weather" hidden><div class="t" id="wTemp"></div><div id="wDesc"></div></div>
+      </div>
+    </div>
+    <div id="joke" class="panel"><h2>Dad Joke of the Moment</h2><p id="jokeText"></p></div>
   </div>
-  <iframe id="cal" src="@@cal@@"></iframe>
+  <iframe id="cal" class="panel" src="@@cal@@"></iframe>
 </div>
 <script>
 const PHOTOS = @@photos@@, SIZE = "@@size@@", INTERVAL = @@interval@@ * 1000;
-const els = [document.getElementById("a"), document.getElementById("b")];
+const WEATHER_LOC = @@weather_loc@@, UNITS = "@@units@@";
+const slides = [document.getElementById("s0"), document.getElementById("s1")];
 let order = [], idx = 0, cur = 0;
 function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a}
 function url(p){return p.startsWith("https://lh3.") ? p + SIZE : p}
 function next(){
   if(!PHOTOS.length) return;
   if(idx >= order.length){order = shuffle(PHOTOS.slice()); idx = 0}
-  const incoming = els[1-cur], outgoing = els[cur];
-  incoming.onload = () => {incoming.classList.add("show"); outgoing.classList.remove("show"); cur = 1-cur};
-  incoming.src = url(order[idx++]);
+  const incoming = slides[1-cur], outgoing = slides[cur];
+  const fg = incoming.querySelector(".fg"), bg = incoming.querySelector(".bg");
+  fg.onload = () => {
+    incoming.classList.remove("show"); void incoming.offsetWidth; // restart zoom animation
+    incoming.classList.add("show"); outgoing.classList.remove("show"); cur = 1-cur;
+  };
+  const src = url(order[idx++]);
+  bg.src = src; fg.src = src;
 }
 next(); setInterval(next, INTERVAL);
+
+function tick(){
+  const d = new Date();
+  document.getElementById("time").textContent = d.toLocaleTimeString([], {hour:"numeric", minute:"2-digit"});
+  document.getElementById("date").textContent = d.toLocaleDateString([], {weekday:"long", month:"long", day:"numeric"});
+  const h = d.getHours();
+  document.getElementById("wrap").classList.toggle("night", h >= 22 || h < 6);
+}
+tick(); setInterval(tick, 10000);
+
+const WMO = {0:"Clear",1:"Mostly clear",2:"Partly cloudy",3:"Overcast",45:"Fog",48:"Fog",51:"Drizzle",53:"Drizzle",
+  55:"Drizzle",61:"Rain",63:"Rain",65:"Heavy rain",71:"Snow",73:"Snow",75:"Heavy snow",80:"Showers",81:"Showers",
+  82:"Heavy showers",95:"Thunderstorm",96:"Thunderstorm",99:"Thunderstorm"};
+async function weather(){
+  if(!WEATHER_LOC) return;
+  try {
+    const g = await (await fetch("https://geocoding-api.open-meteo.com/v1/search?count=1&name=" + encodeURIComponent(WEATHER_LOC))).json();
+    const {latitude, longitude} = g.results[0];
+    const w = await (await fetch("https://api.open-meteo.com/v1/forecast?latitude=" + latitude + "&longitude=" + longitude +
+      "&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min&timezone=auto&temperature_unit=" + UNITS)).json();
+    const u = UNITS === "fahrenheit" ? "°F" : "°C";
+    document.getElementById("wTemp").textContent = Math.round(w.current.temperature_2m) + u;
+    document.getElementById("wDesc").textContent = (WMO[w.current.weather_code] || "") +
+      " · H " + Math.round(w.daily.temperature_2m_max[0]) + "° L " + Math.round(w.daily.temperature_2m_min[0]) + "°";
+    document.getElementById("weather").hidden = false;
+  } catch(e) {}
+}
+weather(); setInterval(weather, 30*60*1000);
 
 const JOKE_MS = 4*3600*1000;
 const FALLBACK = [
@@ -112,14 +174,19 @@ async function newJoke(){
   localStorage.setItem("joke", JSON.stringify({text, t: Date.now()}));
   return text;
 }
+const jokeEl = document.getElementById("jokeText");
+async function setJoke(text){
+  jokeEl.classList.add("out");
+  await new Promise(r => setTimeout(r, 800));
+  jokeEl.textContent = text;
+  jokeEl.classList.remove("out");
+}
 async function showJoke(){
   const saved = JSON.parse(localStorage.getItem("joke") || "null");
   const fresh = saved && Date.now() - saved.t < JOKE_MS;
-  document.getElementById("jokeText").textContent = fresh ? saved.text : await newJoke();
+  jokeEl.textContent = fresh ? saved.text : await newJoke();
 }
-showJoke(); setInterval(async () => {
-  document.getElementById("jokeText").textContent = await newJoke();
-}, JOKE_MS);
+showJoke(); setInterval(async () => setJoke(await newJoke()), JOKE_MS);
 // Reload hourly to pick up calendar changes and recover from errors.
 setTimeout(() => location.reload(), 3600*1000);
 </script></body></html>
@@ -136,6 +203,8 @@ def main():
     ap.add_argument("--interval", type=int, default=30, help="seconds per photo")
     ap.add_argument("--split", default="50:50", help="left:right width ratio")
     ap.add_argument("--size", default="=w1920-h1080", help="Google image size suffix")
+    ap.add_argument("--weather-location", help='City for the weather readout, e.g. "Boston" (omit to hide)')
+    ap.add_argument("--units", default="fahrenheit", choices=["fahrenheit", "celsius"])
     ap.add_argument("-o", "--output", default="background.html")
     a = ap.parse_args()
 
@@ -149,6 +218,7 @@ def main():
 
     left, right = a.split.split(":")
     values = {
+        "weather_loc": json.dumps(a.weather_location), "units": a.units,
         "left": left, "right": right, "size": a.size, "interval": a.interval,
         "cal": html.escape(calendar_url(a.calendar_src, a.tz, a.mode), quote=True),
         "photos": json.dumps(photos).replace("</", "<\\/"),
