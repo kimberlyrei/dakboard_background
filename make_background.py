@@ -25,6 +25,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+HOLIDAYS_ID = "en.usa#holiday@group.v.calendar.google.com"
 IMG_EXT = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp"}
 
 
@@ -283,6 +284,7 @@ def main():
                     help="repeat to show several calendars together")
     ap.add_argument("--calendar-color", action="append", default=[], metavar="ID=#HEX",
                     help="event color for one calendar, e.g. alienmatters@gmail.com=#7CFC00")
+    ap.add_argument("--no-holidays", action="store_true", help="hide the US holidays calendar")
     ap.add_argument("--tz", default="America/New_York")
     ap.add_argument("--mode", default="MONTH", choices=["WEEK", "MONTH", "AGENDA"])
     ap.add_argument("--interval", type=int, default=30, help="seconds per photo")
@@ -303,12 +305,17 @@ def main():
     if not photos:
         sys.exit("No photos found. Check --album-url (must be a shared album) or --photos-dir.")
 
+    cal_srcs, cal_colors = list(a.calendar_src), dict(c.rsplit("=", 1) for c in a.calendar_color)
+    if not a.no_holidays:
+        cal_srcs.append(HOLIDAYS_ID)
+        cal_colors.setdefault(HOLIDAYS_ID, "#B388FF")
+
     left, right = a.split.split(":")
     values = {
         "meals": json.dumps(meal_plan(a.meal_plan_url) if a.meal_plan_url else None).replace("</", "<\\/"),
         "weather_loc": json.dumps(a.weather_location and a.weather_location.split(",")[0].strip()), "units": a.units,
         "left": left, "right": right, "size": a.size, "interval": a.interval,
-        "cal": html.escape(calendar_url(a.calendar_src, a.tz, a.mode, dict(c.rsplit("=", 1) for c in a.calendar_color)), quote=True),
+        "cal": html.escape(calendar_url(cal_srcs, a.tz, a.mode, cal_colors), quote=True),
         "photos": json.dumps(photos).replace("</", "<\\/"),
     }
     out = TEMPLATE
