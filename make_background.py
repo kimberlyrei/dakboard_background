@@ -203,7 +203,8 @@ def main():
     ap.add_argument("--interval", type=int, default=30, help="seconds per photo")
     ap.add_argument("--split", default="50:50", help="left:right width ratio")
     ap.add_argument("--size", default="=w1920-h1080", help="Google image size suffix")
-    ap.add_argument("--weather-location", help='City for the weather readout, e.g. "Boston" (omit to hide)')
+    ap.add_argument("--weather-location", default="Odenton, MD",
+                    help='City for the weather readout (only the part before a comma is searched); "" hides it')
     ap.add_argument("--units", default="fahrenheit", choices=["fahrenheit", "celsius"])
     ap.add_argument("-o", "--output", default="background.html")
     a = ap.parse_args()
@@ -218,7 +219,7 @@ def main():
 
     left, right = a.split.split(":")
     values = {
-        "weather_loc": json.dumps(a.weather_location), "units": a.units,
+        "weather_loc": json.dumps(a.weather_location and a.weather_location.split(",")[0].strip()), "units": a.units,
         "left": left, "right": right, "size": a.size, "interval": a.interval,
         "cal": html.escape(calendar_url(a.calendar_src, a.tz, a.mode), quote=True),
         "photos": json.dumps(photos).replace("</", "<\\/"),
