@@ -63,14 +63,18 @@ def meal_plan(url, days_ahead=30):
     return plan
 
 
-def calendar_url(src, tz, mode):
-    if src.startswith("http"):
-        return src
-    q = urllib.parse.urlencode({
-        "src": src, "ctz": tz, "mode": mode, "showTitle": 0, "showNav": 1,
-        "showPrint": 0, "showTabs": 0, "showCalendars": 0, "showTz": 0,
-        "bgcolor": "#ffffff",
-    })
+def calendar_url(srcs, tz, mode):
+    """Build one embed URL showing every calendar; srcs may be IDs/emails or full embed URLs."""
+    ids = []
+    for s in srcs:
+        if s.startswith("http"):
+            ids += urllib.parse.parse_qs(urllib.parse.urlparse(s).query).get("src", [])
+        else:
+            ids.append(s)
+    q = urllib.parse.urlencode(
+        [("src", i) for i in dict.fromkeys(ids)] +
+        [("ctz", tz), ("mode", mode), ("showTitle", 0), ("showNav", 1), ("showPrint", 0),
+         ("showTabs", 0), ("showCalendars", 0), ("showTz", 0), ("bgcolor", "#ffffff")])
     return f"https://calendar.google.com/calendar/embed?{q}"
 
 
@@ -270,7 +274,8 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--album-url")
     ap.add_argument("--photos-dir")
-    ap.add_argument("--calendar-src", required=True)
+    ap.add_argument("--calendar-src", required=True, action="append",
+                    help="repeat to show several calendars together")
     ap.add_argument("--tz", default="America/New_York")
     ap.add_argument("--mode", default="MONTH", choices=["WEEK", "MONTH", "AGENDA"])
     ap.add_argument("--interval", type=int, default=30, help="seconds per photo")
