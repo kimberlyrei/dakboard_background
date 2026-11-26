@@ -132,8 +132,8 @@ TEMPLATE = """<!DOCTYPE html>
   :root{--accent:#a99be0;--radius:16px;--panel-border:1px solid rgba(255,255,255,.08);
         --shadow:0 8px 28px rgba(0,0,0,.55)}
   html,body{margin:0;height:100%;background:#000;overflow:hidden;font-family:system-ui,sans-serif}
-  #wrap{display:flex;gap:24px;padding:24px;box-sizing:border-box;height:100vh;width:100vw;background:#000}
-  #left{flex:@@left@@;min-width:0;display:flex;flex-direction:column;gap:24px}
+  #wrap{display:flex;gap:12px;padding:12px;box-sizing:border-box;height:100vh;width:100vw;background:#000}
+  #left{flex:@@left@@;min-width:0;display:flex;flex-direction:column;gap:12px}
   .panel{border-radius:var(--radius);border:var(--panel-border);box-shadow:var(--shadow);overflow:hidden}
   #photos{position:relative;flex:1;min-height:0;background:#000}
   .slide{position:absolute;inset:0;opacity:0;transition:opacity 1.5s ease-in-out}
@@ -158,13 +158,13 @@ TEMPLATE = """<!DOCTYPE html>
   #joke p.out{opacity:0}
   #joke::after{content:"\\201D";position:absolute;right:1.5vw;top:-1vh;font-size:12vh;color:#a99be0;opacity:.14;
                font-family:Georgia,serif}
-  #right{flex:@@right@@;min-width:0;display:flex;flex-direction:column;gap:24px}
+  #right{flex:@@right@@;min-width:0;display:flex;flex-direction:column;gap:12px}
   #calBox{flex:1;min-height:0;background:#000;border-color:rgba(130,160,220,.22)}
   #cal{display:block;width:calc(100% + 4px);height:calc(100% + 4px);margin:-2px;border:0;background:#fff;filter:invert(1) hue-rotate(180deg)}
   #photos{border-color:rgba(160,150,220,.22)}
   #tint{position:absolute;inset:0;pointer-events:none;background:linear-gradient(160deg,rgba(80,70,160,.10),rgba(40,100,130,.08))}
   #joke,#meals,#stocks{border-color:rgba(255,255,255,.07)}
-  #bottom{display:flex;gap:24px;height:26vh}
+  #bottom{display:flex;gap:12px;height:26vh}
   #bottom:not(:has(> :not([hidden]))){display:none}
   #meals{flex:2;min-width:0;box-sizing:border-box;padding:1.4vh 1.5vw;background:linear-gradient(160deg,#141d2e,#16293a 55%,#17302f);color:#d6e4e0;display:flex;flex-direction:column}
   #stocks{container-type:inline-size;flex:1.1;min-width:0;box-sizing:border-box;padding:1.4vh 1.2vw;background:linear-gradient(160deg,#1a1c30,#1b2640 60%,#183038);color:#d9dcec;
