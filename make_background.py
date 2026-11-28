@@ -1,20 +1,12 @@
 #!/usr/bin/env python3
 """Generate an HTML monitor background: photo slideshow (left) + Google Calendar (right).
 
-Photo sources (use either or both):
-  --album-url  A *shared* Google Photos album link (https://photos.app.goo.gl/... or
-               https://photos.google.com/share/...). Image URLs are scraped from the page.
-  --photos-dir A local folder of images (e.g. a synced Google Photos / Drive folder).
-
-Calendar:
-  --calendar-src  Calendar ID (usually your email) or the full embed URL from
-                  Google Calendar > Settings > "Integrate calendar" > Embed code.
-                  The calendar must be public, or you must be signed in to Google
-                  in the browser that displays the page.
+Photos always come from the shared album in ALBUM_URL; --photos-dir adds a local folder.
+The calendar always starts with PRIMARY_CALENDAR (it must be public, or you must be
+signed in to Google in the browser that displays the page). --calendar-src adds more.
 
 Example:
-  python make_background.py --album-url https://photos.app.goo.gl/XXXX \
-      --calendar-src you@gmail.com --tz America/New_York --interval 30
+  python make_background.py --calendar-src alienmatters@gmail.com --interval 30
 """
 import argparse
 import html
@@ -83,6 +75,8 @@ def precompensate(hexcolor):
     return "#%02x%02x%02x" % best
 
 
+ALBUM_URL = "https://photos.app.goo.gl/WNwLTzocbMj18QJr9"  # always the photo source
+PRIMARY_CALENDAR = "kimberly.chrapko@gmail.com"  # always the first calendar
 DEFAULT_COLORS = ["#7C3AED", "#8CE628", "#4FC3F7", "#FF8AD8", "#FFB74D"]  # purple, lime, blue, ...
 
 
@@ -349,10 +343,9 @@ setTimeout(() => location.reload(), 15*60*1000);
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--album-url")
     ap.add_argument("--photos-dir")
-    ap.add_argument("--calendar-src", required=True, action="append",
-                    help="repeat to show several calendars together")
+    ap.add_argument("--calendar-src", action="append", default=[],
+                    help=f"additional calendar shown with {PRIMARY_CALENDAR}; repeat for several")
     ap.add_argument("--calendar-color", action="append", default=[], metavar="ID=#HEX",
                     help="event color for one calendar, e.g. alienmatters@gmail.com=#7CFC00")
     ap.add_argument("--stocks", default="MSFT", help='comma-separated tickers, e.g. "MSFT,AAPL"; "" hides the box')
@@ -369,15 +362,13 @@ def main():
     ap.add_argument("-o", "--output", default="background.html")
     a = ap.parse_args()
 
-    photos = []
-    if a.album_url:
-        photos += scrape_album(a.album_url)
+    photos = scrape_album(ALBUM_URL)
     if a.photos_dir:
         photos += local_photos(a.photos_dir)
     if not photos:
-        sys.exit("No photos found. Check --album-url (must be a shared album) or --photos-dir.")
+        sys.exit(f"No photos found. Check that {ALBUM_URL} is still a shared album, or add --photos-dir.")
 
-    cal_srcs, cal_colors = list(a.calendar_src), dict(c.rsplit("=", 1) for c in a.calendar_color)
+    cal_srcs, cal_colors = [PRIMARY_CALENDAR] + list(a.calendar_src), dict(c.rsplit("=", 1) for c in a.calendar_color)
     if not a.no_holidays:
         cal_srcs.append(HOLIDAYS_ID)
 
