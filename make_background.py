@@ -2,11 +2,12 @@
 """Generate an HTML monitor background: photo slideshow (left) + Google Calendar (right).
 
 Photos always come from the shared album in ALBUM_URL; --photos-dir adds a local folder.
-The calendar always starts with PRIMARY_CALENDAR (it must be public, or you must be
-signed in to Google in the browser that displays the page). --calendar-src adds more.
+The calendar always shows PRIMARY_CALENDAR and SECOND_CALENDAR (they must be public, or
+you must be signed in to Google in the browser that displays the page); --calendar-src
+adds more. The meal plan always comes from MEAL_PLAN_URL.
 
 Example:
-  python make_background.py --calendar-src alienmatters@gmail.com --interval 30
+  python make_background.py --interval 30
 """
 import argparse
 import html
@@ -77,6 +78,8 @@ def precompensate(hexcolor):
 
 ALBUM_URL = "https://photos.app.goo.gl/WNwLTzocbMj18QJr9"  # always the photo source
 PRIMARY_CALENDAR = "kimberly.chrapko@gmail.com"  # always the first calendar
+SECOND_CALENDAR = "alienmatters@gmail.com"  # always the second calendar
+MEAL_PLAN_URL = "webcal://app.plantoeat.com/planner/270326809c9bd754/all/plantoeat-ical.ics"
 DEFAULT_COLORS = ["#7C3AED", "#8CE628", "#4FC3F7", "#FF8AD8", "#FFB74D"]  # purple, lime, blue, ...
 
 
@@ -345,7 +348,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--photos-dir")
     ap.add_argument("--calendar-src", action="append", default=[],
-                    help=f"additional calendar shown with {PRIMARY_CALENDAR}; repeat for several")
+                    help=f"extra calendar shown with {PRIMARY_CALENDAR} and {SECOND_CALENDAR}; repeat for several")
     ap.add_argument("--calendar-color", action="append", default=[], metavar="ID=#HEX",
                     help="event color for one calendar, e.g. alienmatters@gmail.com=#7CFC00")
     ap.add_argument("--stocks", default="MSFT", help='comma-separated tickers, e.g. "MSFT,AAPL"; "" hides the box')
@@ -358,7 +361,6 @@ def main():
     ap.add_argument("--weather-location", default="Odenton, MD",
                     help='City for the weather readout (only the part before a comma is searched); "" hides it')
     ap.add_argument("--units", default="fahrenheit", choices=["fahrenheit", "celsius"])
-    ap.add_argument("--meal-plan-url", help="iCal/webcal feed of your meal plan (Plan to Eat etc.)")
     ap.add_argument("-o", "--output", default="background.html")
     a = ap.parse_args()
 
@@ -368,13 +370,13 @@ def main():
     if not photos:
         sys.exit(f"No photos found. Check that {ALBUM_URL} is still a shared album, or add --photos-dir.")
 
-    cal_srcs, cal_colors = [PRIMARY_CALENDAR] + list(a.calendar_src), dict(c.rsplit("=", 1) for c in a.calendar_color)
+    cal_srcs, cal_colors = [PRIMARY_CALENDAR, SECOND_CALENDAR] + list(a.calendar_src), dict(c.rsplit("=", 1) for c in a.calendar_color)
     if not a.no_holidays:
         cal_srcs.append(HOLIDAYS_ID)
 
     left, right = a.split.split(":")
     values = {
-        "meals": json.dumps(meal_plan(a.meal_plan_url) if a.meal_plan_url else None).replace("</", "<\\/"),
+        "meals": json.dumps(meal_plan(MEAL_PLAN_URL)).replace("</", "<\\/"),
         "stocks": json.dumps(stock_quotes([t.strip() for t in a.stocks.split(",") if t.strip()]) if a.stocks.strip() else None),
         "weather_loc": json.dumps(a.weather_location and a.weather_location.split(",")[0].strip()), "units": a.units,
         "left": left, "right": right, "size": a.size, "interval": a.interval,
