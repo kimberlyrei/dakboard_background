@@ -6,6 +6,11 @@ The calendar always shows PRIMARY_CALENDAR and SECOND_CALENDAR (they must be pub
 you must be signed in to Google in the browser that displays the page); --calendar-src
 adds more. The meal plan always comes from MEAL_PLAN_URL.
 
+Private calendars without a browser login: copy each calendar's "Secret address in iCal
+format" (Google Calendar > Settings > the calendar > Integrate calendar) into
+calendars.json (see calendars.example.json, never commit it). When that file exists, the
+script draws the month calendar itself from those feeds and the Google embed is not used.
+
 Example:
   python make_background.py --interval 30
 """
@@ -123,6 +128,34 @@ def calendar_url(srcs, tz, mode, colors=None):
     return f"https://calendar.google.com/calendar/embed?{urllib.parse.urlencode(params)}"
 
 
+HOLIDAYS_ICS = "https://calendar.google.com/calendar/ical/en.usa%23holiday%40group.v.calendar.google.com/public/basic.ics"
+ICAL_COLORS = ["#7C3AED", "#8CE628", "#4FC3F7", "#FF8AD8", "#FFB74D"]
+
+
+def build_events(config, tz, holidays):
+    """Fetch every configured iCal calendar -> {"cals": [{name, color}], "events": [...]} for the page."""
+    import datetime as dt
+    import ical_events
+    today = dt.date.today()
+    win_start, win_end = today - dt.timedelta(days=45), today + dt.timedelta(days=75)
+    cals = list(config.get("calendars", config) if isinstance(config, dict) else config)
+    if holidays:
+        cals.append({"name": "US Holidays", "url": HOLIDAYS_ICS, "color": "#4FC3F7"})
+    out = {"cals": [], "events": []}
+    for i, c in enumerate(cals):
+        color = c.get("color") or ICAL_COLORS[i % len(ICAL_COLORS)]
+        try:
+            evs = ical_events.load_events(c["url"], tz, win_start, win_end)
+        except Exception as e:
+            print(f"warning: could not load calendar {c.get('name', i)}: {e}", file=sys.stderr)
+            continue
+        out["cals"].append({"name": c.get("name", f"Calendar {i + 1}"), "color": color})
+        for ev in evs:
+            ev["c"] = len(out["cals"]) - 1
+        out["events"] += evs
+    return out
+
+
 TEMPLATE = """<!DOCTYPE html>
 <html><head><meta charset="utf-8"><title>Dashboard</title>
 <style>
@@ -157,6 +190,19 @@ TEMPLATE = """<!DOCTYPE html>
                font-family:Georgia,serif}
   #right{flex:@@right@@;min-width:0;display:flex;flex-direction:column;gap:12px}
   #calBox{flex:1;min-height:0;background:#000;border-color:rgba(130,160,220,.22)}
+  #cal2{display:none;flex-direction:column;height:100%;box-sizing:border-box;padding:1.4vh 1.2vw;color:#d6dbe8;
+        background:linear-gradient(160deg,#0d0f17,#11131d)}
+  .chead{font-size:2.8vh;font-weight:600;color:#e4e6f2;margin:0 0 1vh .2vw;letter-spacing:.02em}
+  .cdow,.cgrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}
+  .cdow div{font-size:1.4vh;color:#8d93ab;text-transform:uppercase;letter-spacing:.12em;text-align:center;padding-bottom:.6vh}
+  .cgrid{flex:1;min-height:0;grid-auto-rows:minmax(0,1fr);gap:1px;background:rgba(255,255,255,.07);
+         border-radius:10px;overflow:hidden}
+  .cc{background:#0c0e15;min-width:0;overflow:hidden;padding:.4vh .3vw;display:flex;flex-direction:column;gap:.3vh}
+  .cc.out{background:#090a10}.cc.out .dn2{opacity:.35}
+  .dn2{font-size:1.5vh;color:#aab0c6;align-self:flex-start;min-width:2.3vh;text-align:center;line-height:2.3vh;border-radius:50%}
+  .cc.today .dn2{background:#7C3AED;color:#fff;font-weight:700}
+  .chip{font-size:1.4vh;line-height:2vh;height:2vh;padding:0 .4vw;border-radius:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:none;opacity:.92}
+  .more{font-size:1.3vh;color:#8d93ab;padding-left:.3vw;flex:none}
   #cal{display:block;width:calc(100% + 4px);height:calc(100% + 4px);margin:-2px;border:0;background:#fff;filter:invert(1) hue-rotate(180deg)}
   #photos{border-color:rgba(160,150,220,.22)}
   #tint{position:absolute;inset:0;pointer-events:none;background:linear-gradient(160deg,rgba(80,70,160,.10),rgba(40,100,130,.08))}
@@ -199,7 +245,7 @@ TEMPLATE = """<!DOCTYPE html>
     <div id="joke" class="panel"><h2>Dad Joke of the Moment</h2><p id="jokeText"></p></div>
   </div>
   <div id="right">
-    <div id="calBox" class="panel"><iframe id="cal" src="@@cal@@"></iframe></div>
+    <div id="calBox" class="panel"><iframe id="cal" src="@@cal@@"></iframe><div id="cal2"></div></div>
     <div id="bottom">
       <div id="meals" class="panel" hidden><h2>Meal Plan · Next 7 Days</h2>
         <div id="mealView"><div id="mealList"></div></div></div>
@@ -338,6 +384,62 @@ async function showJoke(){
   jokeEl.textContent = fresh ? saved.text : await newJoke();
 }
 showJoke(); setInterval(async () => setJoke(await newJoke()), JOKE_MS);
+const CAL = @@events@@;
+function renderCal(){
+  if(!CAL) return;
+  document.getElementById("cal").remove();
+  const box = document.getElementById("cal2"); box.style.display = "flex"; box.innerHTML = "";
+  const now = new Date(), y = now.getFullYear(), m = now.getMonth();
+  const head = document.createElement("div"); head.className = "chead";
+  head.textContent = now.toLocaleDateString([], {month:"long", year:"numeric"}); box.appendChild(head);
+  const dow = document.createElement("div"); dow.className = "cdow";
+  ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"].forEach(d => {const e = document.createElement("div"); e.textContent = d; dow.appendChild(e)});
+  box.appendChild(dow);
+  const grid = document.createElement("div"); grid.className = "cgrid"; box.appendChild(grid);
+  const first = new Date(y, m, 1), start = new Date(y, m, 1 - first.getDay());
+  const weeks = Math.ceil((first.getDay() + new Date(y, m+1, 0).getDate()) / 7);
+  const cells = {};
+  for(let i=0;i<weeks*7;i++){
+    const d = new Date(start); d.setDate(start.getDate()+i);
+    const c = document.createElement("div"); c.className = "cc" + (d.getMonth()!==m ? " out" : "") + (ymd(d)===ymd(now) ? " today" : "");
+    const n = document.createElement("div"); n.className = "dn2"; n.textContent = d.getDate(); c.appendChild(n);
+    grid.appendChild(c); cells[ymd(d)] = c;
+  }
+  const textOn = h => {const v = parseInt(h.slice(1),16); return (0.299*(v>>16) + 0.587*((v>>8)&255) + 0.114*(v&255)) > 150 ? "#10131c" : "#fff"};
+  const byDay = {};
+  CAL.events.forEach(ev => {
+    const d = new Date(ev.s + "T00:00:00"), end = new Date(ev.e + "T00:00:00");
+    for(let first = true; d <= end; d.setDate(d.getDate()+1), first = false){
+      const k = ymd(d); if(cells[k]) (byDay[k] = byDay[k] || []).push({ev, first});
+    }
+  });
+  Object.keys(cells).forEach(k => {
+    const items = (byDay[k] || []).sort((a,b) => a.ev.m - b.ev.m || a.ev.n.localeCompare(b.ev.n));
+    const cell = cells[k], chips = items.map(({ev, first}) => {
+      const col = CAL.cals[ev.c].color, e = document.createElement("div");
+      e.className = "chip"; e.style.background = col; e.style.color = textOn(col);
+      e.textContent = (first && ev.t ? ev.t + " " : "") + ev.n; return e;
+    });
+    chips.forEach(c => cell.appendChild(c));
+    cell._chips = chips;
+  });
+  // Show as many chips as fit in each cell, with a "+N more" line for the rest.
+  const fit = () => Object.values(cells).forEach(cell => {
+    const chips = cell._chips; if(!chips.length) return;
+    cell.querySelectorAll(".more").forEach(e => e.remove());
+    chips.forEach(c => cell.appendChild(c));
+    const chipH = chips[0].offsetHeight + 3;
+    const room = Math.floor((cell.clientHeight - cell.firstChild.offsetHeight - 6) / chipH);
+    if(chips.length > room){
+      const keep = Math.max(1, room - 1);
+      chips.slice(keep).forEach(c => c.remove());
+      const more = document.createElement("div"); more.className = "more"; more.textContent = "+" + (chips.length - keep) + " more";
+      cell.appendChild(more);
+    }
+  });
+  requestAnimationFrame(fit); window.addEventListener("load", fit); window.addEventListener("resize", fit);
+}
+renderCal();
 // Reload hourly to pick up calendar changes and recover from errors.
 setTimeout(() => location.reload(), 15*60*1000);
 </script></body></html>
@@ -352,6 +454,9 @@ def main():
     ap.add_argument("--calendar-color", action="append", default=[], metavar="ID=#HEX",
                     help="event color for one calendar, e.g. alienmatters@gmail.com=#7CFC00")
     ap.add_argument("--stocks", default="MSFT", help='comma-separated tickers, e.g. "MSFT,AAPL"; "" hides the box')
+    ap.add_argument("--calendars-file", default=str(Path(__file__).with_name("calendars.json")),
+                    help="JSON list of calendars with secret iCal URLs (see calendars.example.json); "
+                         "when present, a self-drawn calendar replaces the Google embed")
     ap.add_argument("--no-holidays", action="store_true", help="hide the US holidays calendar")
     ap.add_argument("--tz", default="America/New_York")
     ap.add_argument("--mode", default="MONTH", choices=["WEEK", "MONTH", "AGENDA"])
@@ -375,11 +480,16 @@ def main():
         cal_srcs.append(HOLIDAYS_ID)
 
     left, right = a.split.split(":")
+    events = None
+    cfg = Path(a.calendars_file)
+    if cfg.exists():
+        events = build_events(json.loads(cfg.read_text()), a.tz, not a.no_holidays)
     values = {
         "meals": json.dumps(meal_plan(MEAL_PLAN_URL)).replace("</", "<\\/"),
         "stocks": json.dumps(stock_quotes([t.strip() for t in a.stocks.split(",") if t.strip()]) if a.stocks.strip() else None),
         "weather_loc": json.dumps(a.weather_location and a.weather_location.split(",")[0].strip()), "units": a.units,
         "left": left, "right": right, "size": a.size, "interval": a.interval,
+        "events": json.dumps(events).replace("</", "<\\/"),
         "cal": html.escape(calendar_url(cal_srcs, a.tz, a.mode, cal_colors), quote=True),
         "photos": json.dumps(photos).replace("</", "<\\/"),
     }
