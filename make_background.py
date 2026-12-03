@@ -233,8 +233,8 @@ TEMPLATE = """<!DOCTYPE html>
 <body><div id="wrap">
   <div id="left">
     <div id="photos" class="panel">
-      <div class="slide" id="s0"><img class="bg"><img class="fg"></div>
-      <div class="slide" id="s1"><img class="bg"><img class="fg"></div>
+      <div class="slide" id="s0"><img class="bg" referrerpolicy="no-referrer"><img class="fg" referrerpolicy="no-referrer"></div>
+      <div class="slide" id="s1"><img class="bg" referrerpolicy="no-referrer"><img class="fg" referrerpolicy="no-referrer"></div>
       <div id="tint"></div>
       <div id="shade"></div>
       <div id="info">
