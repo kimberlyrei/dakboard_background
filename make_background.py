@@ -291,6 +291,10 @@ function renderStocks(){
   document.getElementById("stocks").hidden = false;
 }
 renderStocks();
+// When served by `make_background.py --serve`, refresh prices every minute.
+if(location.protocol.startsWith("http")) setInterval(async () => {
+  try{const r = await fetch("/stocks.json", {cache:"no-store"}); if(r.ok){const d = await r.json(); if(d && d.quotes.length){STOCKS.quotes = d.quotes; STOCKS.asof = d.asof; renderStocks()}}}catch(e){}
+}, 60*1000);
 const MEALS = @@meals@@;
 function ymd(d){return d.getFullYear() + "-" + String(d.getMonth()+1).padStart(2,"0") + "-" + String(d.getDate()).padStart(2,"0")}
 function renderMeals(){
@@ -467,8 +471,16 @@ def main():
                     help='City for the weather readout (only the part before a comma is searched); "" hides it')
     ap.add_argument("--units", default="fahrenheit", choices=["fahrenheit", "celsius"])
     ap.add_argument("-o", "--output", default="background.html")
+    ap.add_argument("--serve", type=int, nargs="?", const=8765, metavar="PORT",
+                    help="serve the page at http://localhost:PORT (default 8765), regenerate it every 15 min "
+                         "and refresh stock prices every minute")
     a = ap.parse_args()
+    generate(a)
+    if a.serve:
+        serve(a)
 
+
+def generate(a):
     photos = scrape_album(ALBUM_URL)
     if a.photos_dir:
         photos += local_photos(a.photos_dir)
@@ -498,6 +510,48 @@ def main():
         out = out.replace(f"@@{k}@@", str(v))
     Path(a.output).write_text(out, encoding="utf-8")
     print(f"Wrote {a.output} with {len(photos)} photos")
+
+
+def serve(a):
+    """Tiny web server: static files from the output folder + /stocks.json (Yahoo blocks browser requests)."""
+    import functools
+    import http.server
+    import threading
+    import time
+    tickers = [t.strip() for t in a.stocks.split(",") if t.strip()]
+    cache = {"t": 0, "data": None}
+
+    class Handler(http.server.SimpleHTTPRequestHandler):
+        def do_GET(self):
+            if self.path.split("?")[0] == "/stocks.json":
+                if time.time() - cache["t"] > 30:
+                    cache.update(t=time.time(), data=stock_quotes(tickers) if tickers else None)
+                body = json.dumps(cache["data"]).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+            else:
+                super().do_GET()
+
+        def log_message(self, *args):
+            pass
+
+    def regenerate():
+        while True:
+            time.sleep(15 * 60)
+            try:
+                generate(a)
+            except BaseException as e:
+                print(f"warning: regenerate failed: {e}", file=sys.stderr)
+
+    threading.Thread(target=regenerate, daemon=True).start()
+    folder = str(Path(a.output).resolve().parent)
+    handler = functools.partial(Handler, directory=folder)
+    print(f"Serving http://127.0.0.1:{a.serve}/{Path(a.output).name}  (Ctrl+C to stop)")
+    http.server.ThreadingHTTPServer(("127.0.0.1", a.serve), handler).serve_forever()
 
 
 if __name__ == "__main__":
