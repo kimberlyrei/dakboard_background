@@ -269,6 +269,7 @@ function next(){
     incoming.classList.remove("show"); void incoming.offsetWidth; // restart zoom animation
     incoming.classList.add("show"); outgoing.classList.remove("show"); cur = 1-cur;
   };
+  fg.onerror = () => setTimeout(next, 5000); // skip photos Google refuses (e.g. rate limiting)
   const src = url(order[idx++]);
   bg.src = src; fg.src = src;
 }
