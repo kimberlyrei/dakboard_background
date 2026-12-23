@@ -200,7 +200,10 @@ TEMPLATE = """<!DOCTYPE html>
   .cc{background:#0c0e15;min-width:0;overflow:hidden;padding:.4vh .3vw;display:flex;flex-direction:column;gap:.3vh}
   .cc.out{background:#090a10}.cc.out .dn2{opacity:.35}
   .dn2{font-size:1.5vh;color:#aab0c6;align-self:flex-start;min-width:2.3vh;text-align:center;line-height:2.3vh;border-radius:50%}
+  .cc.today{background:#171230;box-shadow:inset 0 0 0 2px #7C3AED}
   .cc.today .dn2{background:#7C3AED;color:#fff;font-weight:700}
+  .cc.today .chip{font-size:1.45vh;line-height:1.8vh;-webkit-line-clamp:3;opacity:1}
+  .cc.past:not(.today) .chip{opacity:.55}
   .chip{font-size:1.2vh;line-height:1.5vh;padding:.2vh .3vw;border-radius:4px;overflow:hidden;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;flex:none;opacity:.92}
   .more{font-size:1.3vh;color:#8d93ab;padding-left:.3vw;flex:none}
   #cal{display:block;width:calc(100% + 4px);height:calc(100% + 4px);margin:-2px;border:0;background:#fff;filter:invert(1) hue-rotate(180deg)}
@@ -254,7 +257,7 @@ TEMPLATE = """<!DOCTYPE html>
   </div>
 </div>
 <script>
-const PHOTOS = @@photos@@, SIZE = "@@size@@", INTERVAL = @@interval@@ * 1000;
+let PHOTOS = @@photos@@; const SIZE = "@@size@@", INTERVAL = @@interval@@ * 1000;
 const WEATHER_LOC = @@weather_loc@@, UNITS = "@@units@@";
 const slides = [document.getElementById("s0"), document.getElementById("s1")];
 let order = [], idx = 0, cur = 0;
@@ -296,7 +299,7 @@ renderStocks();
 if(location.protocol.startsWith("http")) setInterval(async () => {
   try{const r = await fetch("/stocks.json", {cache:"no-store"}); if(r.ok){const d = await r.json(); if(d && d.quotes.length){STOCKS.quotes = d.quotes; STOCKS.asof = d.asof; renderStocks()}}}catch(e){}
 }, 60*1000);
-const MEALS = @@meals@@;
+let MEALS = @@meals@@;
 function ymd(d){return d.getFullYear() + "-" + String(d.getMonth()+1).padStart(2,"0") + "-" + String(d.getDate()).padStart(2,"0")}
 function renderMeals(){
   if(!MEALS) return;
@@ -389,10 +392,10 @@ async function showJoke(){
   jokeEl.textContent = fresh ? saved.text : await newJoke();
 }
 showJoke(); setInterval(async () => setJoke(await newJoke()), JOKE_MS);
-const CAL = @@events@@;
+let CAL = @@events@@;
 function renderCal(){
   if(!CAL) return;
-  document.getElementById("cal").remove();
+  const frame = document.getElementById("cal"); if(frame) frame.remove();
   const box = document.getElementById("cal2"); box.style.display = "flex"; box.innerHTML = "";
   const now = new Date(), y = now.getFullYear(), m = now.getMonth();
   const head = document.createElement("div"); head.className = "chead";
@@ -406,7 +409,7 @@ function renderCal(){
   const cells = {};
   for(let i=0;i<weeks*7;i++){
     const d = new Date(start); d.setDate(start.getDate()+i);
-    const c = document.createElement("div"); c.className = "cc" + (d.getMonth()!==m ? " out" : "") + (ymd(d)===ymd(now) ? " today" : "");
+    const c = document.createElement("div"); c.className = "cc" + (d.getMonth()!==m ? " out" : "") + (ymd(d)===ymd(now) ? " today" : "") + (ymd(d)<ymd(now) ? " past" : "");
     const n = document.createElement("div"); n.className = "dn2"; n.textContent = d.getDate(); c.appendChild(n);
     grid.appendChild(c); cells[ymd(d)] = c;
   }
@@ -440,11 +443,28 @@ function renderCal(){
       more.textContent = "+" + (chips.length - keep) + " more"; cell.appendChild(more);
     }
   });
+  window.removeEventListener("resize", renderCal.fit); renderCal.fit = fit;
   requestAnimationFrame(fit); window.addEventListener("load", fit); window.addEventListener("resize", fit);
 }
 renderCal();
-// Reload hourly to pick up calendar changes and recover from errors.
-setTimeout(() => location.reload(), 15*60*1000);
+// Served by `make_background.py --serve`: pull fresh photos, events and meals without reloading.
+// Opened as a plain file: reload instead, since there is no server to ask.
+if(location.protocol.startsWith("http")){
+  setInterval(async () => {
+    try{
+      const r = await fetch("/data.json", {cache:"no-store"}); if(!r.ok) return;
+      const d = await r.json();
+      if(d.photos && d.photos.length) PHOTOS = d.photos;
+      if(d.meals) MEALS = d.meals;
+      if(d.events) CAL = d.events;
+      renderCal(); renderMeals();
+    }catch(e){}
+  }, 5*60*1000);
+  setTimeout(() => location.reload(), 24*3600*1000);
+} else setTimeout(() => location.reload(), 15*60*1000);
+// Roll the calendar and meal plan over at midnight.
+let shownDay = ymd(new Date());
+setInterval(() => {if(ymd(new Date()) !== shownDay){shownDay = ymd(new Date()); renderCal(); renderMeals()}}, 30*1000);
 </script></body></html>
 """
 
@@ -471,36 +491,44 @@ def main():
     ap.add_argument("--units", default="fahrenheit", choices=["fahrenheit", "celsius"])
     ap.add_argument("-o", "--output", default="background.html")
     ap.add_argument("--serve", type=int, nargs="?", const=8765, metavar="PORT",
-                    help="serve the page at http://localhost:PORT (default 8765), regenerate it every 15 min "
-                         "and refresh stock prices every minute")
+                    help="serve the page at http://localhost:PORT (default 8765), refresh photos, calendar and meal plan every 15 min "
+                         "and stock prices every minute, without reloading the page")
     a = ap.parse_args()
-    generate(a)
+    data = collect(a)
+    generate(a, data)
     if a.serve:
-        serve(a)
+        serve(a, data)
 
 
-def generate(a):
+def collect(a):
+    """Everything that changes slowly: photos, calendar events, meal plan."""
     photos = scrape_album(ALBUM_URL)
     if a.photos_dir:
         photos += local_photos(a.photos_dir)
     if not photos:
         sys.exit(f"No photos found. Check that {ALBUM_URL} is still a shared album, or add --photos-dir.")
+    events = None
+    cfg = Path(a.calendars_file)
+    if cfg.exists():
+        events = build_events(json.loads(cfg.read_text()), a.tz, not a.no_holidays)
+    return {"photos": photos, "events": events, "meals": meal_plan(MEAL_PLAN_URL)}
+
+
+def generate(a, data=None):
+    data = data or collect(a)
+    photos = data["photos"]
 
     cal_srcs, cal_colors = [PRIMARY_CALENDAR, SECOND_CALENDAR] + list(a.calendar_src), dict(c.rsplit("=", 1) for c in a.calendar_color)
     if not a.no_holidays:
         cal_srcs.append(HOLIDAYS_ID)
 
     left, right = a.split.split(":")
-    events = None
-    cfg = Path(a.calendars_file)
-    if cfg.exists():
-        events = build_events(json.loads(cfg.read_text()), a.tz, not a.no_holidays)
     values = {
-        "meals": json.dumps(meal_plan(MEAL_PLAN_URL)).replace("</", "<\\/"),
+        "meals": json.dumps(data["meals"]).replace("</", "<\\/"),
         "stocks": json.dumps(stock_quotes([t.strip() for t in a.stocks.split(",") if t.strip()]) if a.stocks.strip() else None),
         "weather_loc": json.dumps(a.weather_location and a.weather_location.split(",")[0].strip()), "units": a.units,
         "left": left, "right": right, "size": a.size, "interval": a.interval,
-        "events": json.dumps(events).replace("</", "<\\/"),
+        "events": json.dumps(data["events"]).replace("</", "<\\/"),
         "cal": html.escape(calendar_url(cal_srcs, a.tz, a.mode, cal_colors), quote=True),
         "photos": json.dumps(photos).replace("</", "<\\/"),
     }
@@ -511,21 +539,28 @@ def generate(a):
     print(f"Wrote {a.output} with {len(photos)} photos")
 
 
-def serve(a):
-    """Tiny web server: static files from the output folder + /stocks.json (Yahoo blocks browser requests)."""
+def serve(a, data):
+    """Tiny web server: static files from the output folder, /stocks.json (Yahoo blocks browser
+    requests) and /data.json (photos, calendar events, meal plan) so the page can refresh without reloading."""
     import functools
     import http.server
     import threading
     import time
     tickers = [t.strip() for t in a.stocks.split(",") if t.strip()]
     cache = {"t": 0, "data": None}
+    state = {"data": data}
 
     class Handler(http.server.SimpleHTTPRequestHandler):
         def do_GET(self):
-            if self.path.split("?")[0] == "/stocks.json":
-                if time.time() - cache["t"] > 30:
-                    cache.update(t=time.time(), data=stock_quotes(tickers) if tickers else None)
-                body = json.dumps(cache["data"]).encode()
+            route = self.path.split("?")[0]
+            if route in ("/stocks.json", "/data.json"):
+                if route == "/data.json":
+                    payload = state["data"]
+                else:
+                    if time.time() - cache["t"] > 30:
+                        cache.update(t=time.time(), data=stock_quotes(tickers) if tickers else None)
+                    payload = cache["data"]
+                body = json.dumps(payload).encode()
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json")
                 self.send_header("Cache-Control", "no-store")
@@ -542,7 +577,8 @@ def serve(a):
         while True:
             time.sleep(15 * 60)
             try:
-                generate(a)
+                state["data"] = collect(a)
+                generate(a, state["data"])
             except BaseException as e:
                 print(f"warning: regenerate failed: {e}", file=sys.stderr)
 
