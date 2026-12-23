@@ -181,6 +181,16 @@ TEMPLATE = """<!DOCTYPE html>
   #date{font-size:2.4vh;margin-top:.6vh;opacity:.9}
   #weather{text-align:right;font-size:2.4vh}
   #weather .t{font-size:5vh;font-weight:300;line-height:1}
+  #forecast{flex:none;box-sizing:border-box;padding:1.2vh 1.2vw;display:flex;gap:.8vw;
+            background:linear-gradient(135deg,#14212f,#1a2b3d 55%,#18283a);color:#d9dcec}
+  #forecast[hidden]{display:none}
+  #forecast .fd{flex:1;min-width:0;text-align:center;background:rgba(255,255,255,.04);border-radius:10px;padding:.8vh .3vw}
+  #forecast .fn{font-size:1.7vh;letter-spacing:.1em;text-transform:uppercase;color:#8fc4b0}
+  #forecast .fi{font-size:4.2vh;line-height:1.3}
+  #forecast .fc{font-size:1.7vh;color:#b9c0d8}
+  #forecast .ft{font-size:2.4vh;font-weight:500}
+  #forecast .ft span{color:#8d93ab;font-weight:400}
+  #forecast .fp{font-size:1.6vh;color:#7fb4e6}
   #joke{height:12.5vh;box-sizing:border-box;padding:1.2vh 2vw;background:linear-gradient(135deg,#1c1830,#272244 55%,#212a44);color:#d9dcec;
         display:flex;flex-direction:column;justify-content:center;position:relative}
   #joke h2{margin:0 0 .6vh;font-size:1.8vh;letter-spacing:.12em;text-transform:uppercase;color:#8fc4b0}
@@ -245,6 +255,7 @@ TEMPLATE = """<!DOCTYPE html>
         <div id="weather" hidden><div class="t" id="wTemp"></div><div id="wDesc"></div></div>
       </div>
     </div>
+    <div id="forecast" class="panel" hidden></div>
     <div id="joke" class="panel"><h2>Dad Joke of the Moment</h2><p id="jokeText"></p></div>
   </div>
   <div id="right">
@@ -340,19 +351,39 @@ tick(); setInterval(tick, 10000);
 
 const WMO = {0:"Clear",1:"Mostly clear",2:"Partly cloudy",3:"Overcast",45:"Fog",48:"Fog",51:"Drizzle",53:"Drizzle",
   55:"Drizzle",61:"Rain",63:"Rain",65:"Heavy rain",71:"Snow",73:"Snow",75:"Heavy snow",80:"Showers",81:"Showers",
+  56:"Freezing drizzle",57:"Freezing drizzle",66:"Freezing rain",67:"Freezing rain",77:"Snow grains",85:"Snow showers",86:"Snow showers",
   82:"Heavy showers",95:"Thunderstorm",96:"Thunderstorm",99:"Thunderstorm"};
+const ICON = {0:"☀️",1:"🌤️",2:"⛅",3:"☁️",45:"🌫️",48:"🌫️",51:"🌦️",53:"🌦️",55:"🌧️",61:"🌧️",63:"🌧️",65:"🌧️",
+  56:"🌧️",57:"🌧️",66:"🌧️",67:"🌧️",77:"🌨️",85:"🌨️",86:"🌨️",
+  71:"🌨️",73:"🌨️",75:"❄️",80:"🌦️",81:"🌧️",82:"⛈️",95:"⛈️",96:"⛈️",99:"⛈️"};
+function renderForecast(d){
+  const box = document.getElementById("forecast"); box.innerHTML = "";
+  for(let i=1;i<=3 && i<d.time.length;i++){
+    const day = new Date(d.time[i] + "T12:00:00"), el = document.createElement("div"); el.className = "fd";
+    const set = (cls, txt) => {const e = document.createElement("div"); e.className = cls; e.textContent = txt; el.appendChild(e); return e};
+    set("fn", day.toLocaleDateString([], {weekday:"long"}));
+    set("fi", ICON[d.weather_code[i]] || "");
+    set("fc", WMO[d.weather_code[i]] || "");
+    const t = set("ft", Math.round(d.temperature_2m_max[i]) + "° "); const lo = document.createElement("span");
+    lo.textContent = Math.round(d.temperature_2m_min[i]) + "°"; t.appendChild(lo);
+    set("fp", "💧 " + (d.precipitation_probability_max[i] ?? 0) + "%");
+    box.appendChild(el);
+  }
+  box.hidden = false;
+}
 async function weather(){
   if(!WEATHER_LOC) return;
   try {
     const g = await (await fetch("https://geocoding-api.open-meteo.com/v1/search?count=1&name=" + encodeURIComponent(WEATHER_LOC))).json();
     const {latitude, longitude} = g.results[0];
     const w = await (await fetch("https://api.open-meteo.com/v1/forecast?latitude=" + latitude + "&longitude=" + longitude +
-      "&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min&timezone=auto&temperature_unit=" + UNITS)).json();
+      "&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min,weather_code,precipitation_probability_max&forecast_days=4&timezone=auto&temperature_unit=" + UNITS)).json();
     const u = UNITS === "fahrenheit" ? "°F" : "°C";
     document.getElementById("wTemp").textContent = Math.round(w.current.temperature_2m) + u;
     document.getElementById("wDesc").textContent = (WMO[w.current.weather_code] || "") +
       " · H " + Math.round(w.daily.temperature_2m_max[0]) + "° L " + Math.round(w.daily.temperature_2m_min[0]) + "°";
     document.getElementById("weather").hidden = false;
+    renderForecast(w.daily);
   } catch(e) {}
 }
 weather(); setInterval(weather, 30*60*1000);
