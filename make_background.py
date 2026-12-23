@@ -201,7 +201,7 @@ TEMPLATE = """<!DOCTYPE html>
   .cc.out{background:#090a10}.cc.out .dn2{opacity:.35}
   .dn2{font-size:1.5vh;color:#aab0c6;align-self:flex-start;min-width:2.3vh;text-align:center;line-height:2.3vh;border-radius:50%}
   .cc.today .dn2{background:#7C3AED;color:#fff;font-weight:700}
-  .chip{font-size:1.4vh;line-height:2vh;height:2vh;padding:0 .4vw;border-radius:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:none;opacity:.92}
+  .chip{font-size:1.2vh;line-height:1.5vh;padding:.2vh .3vw;border-radius:4px;overflow:hidden;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;flex:none;opacity:.92}
   .more{font-size:1.3vh;color:#8d93ab;padding-left:.3vw;flex:none}
   #cal{display:block;width:calc(100% + 4px);height:calc(100% + 4px);margin:-2px;border:0;background:#fff;filter:invert(1) hue-rotate(180deg)}
   #photos{border-color:rgba(160,150,220,.22)}
@@ -433,13 +433,11 @@ function renderCal(){
     const chips = cell._chips; if(!chips.length) return;
     cell.querySelectorAll(".more").forEach(e => e.remove());
     chips.forEach(c => cell.appendChild(c));
-    const chipH = chips[0].offsetHeight + 3;
-    const room = Math.floor((cell.clientHeight - cell.firstChild.offsetHeight - 6) / chipH);
-    if(chips.length > room){
-      const keep = Math.max(1, room - 1);
-      chips.slice(keep).forEach(c => c.remove());
-      const more = document.createElement("div"); more.className = "more"; more.textContent = "+" + (chips.length - keep) + " more";
-      cell.appendChild(more);
+    const more = document.createElement("div"); more.className = "more";
+    let keep = chips.length;
+    while(cell.scrollHeight > cell.clientHeight + 1 && keep > 1){
+      chips[--keep].remove();
+      more.textContent = "+" + (chips.length - keep) + " more"; cell.appendChild(more);
     }
   });
   requestAnimationFrame(fit); window.addEventListener("load", fit); window.addEventListener("resize", fit);
